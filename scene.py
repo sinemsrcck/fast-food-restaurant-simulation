@@ -1,5 +1,5 @@
-
 import pygame
+from model import DEFAULT_PARAMS
 
 # Pencere boyutları
 WIDTH = 1100
@@ -22,6 +22,9 @@ def draw_text(screen, text, x, y, size=24, color=DARK):
 
 
 def draw_scene(screen, state=None, params=None):
+    if params is None:
+        params = DEFAULT_PARAMS
+
     # Arka plan
     screen.fill(BACKGROUND)
 
@@ -39,7 +42,7 @@ def draw_scene(screen, state=None, params=None):
         border_radius=15
     )
     draw_text(screen, "SHARED ORDER STATION", 395, 155, 26)
-    order_count = params["n_order_takers"] if params is not None else 3
+    order_count = params["n_order_takers"]
 
     draw_text(
         screen,
@@ -105,7 +108,7 @@ def draw_scene(screen, state=None, params=None):
         border_radius=15
     )
     draw_text(screen, "WALK-IN AREA", 190, 345, 28, WHITE)
-    walkin_count = params["n_walkin_workers"] if params is not None else 2
+    walkin_count = params["n_walkin_workers"] 
 
     draw_text(
         screen,
@@ -160,22 +163,22 @@ def draw_scene(screen, state=None, params=None):
                 16,
                 DARK
             )
-    # Ekrana sigmayan musterilerin sayisini goster
-    remaining_walkin = len(walkin_queue) - 8
+            # Ekrana sigmayan musterilerin sayisini goster
+        remaining_walkin = len(walkin_queue) - 8
 
-    if remaining_walkin > 0:
-        draw_text(
-            screen,
-            f"+{remaining_walkin} more",
-            365, 490, 18, WHITE
-        )
+        if remaining_walkin > 0:
+            draw_text(
+                screen,
+                f"+{remaining_walkin} more",
+                365, 490, 18, WHITE
+            )
     # Drive-through bölümü
     pygame.draw.rect(
         screen, BLUE, (580, 320, 450, 280),
         border_radius=15
     )
     draw_text(screen, "DRIVE-THROUGH AREA", 675, 345, 28, WHITE)
-    drive_count = params["n_drive_workers"] if params is not None else 2
+    drive_count = params["n_drive_workers"] 
 
     draw_text(
         screen,
