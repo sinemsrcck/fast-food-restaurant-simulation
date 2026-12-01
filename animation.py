@@ -6,8 +6,11 @@ from scene import WIDTH, HEIGHT, draw_scene
 
 
 def main():
+    # Tum fonksiyonlar icin ortak parametreler
+    params = DEFAULT_PARAMS.copy()
+
     # Gercek simulasyonu calistir
-    result = run_simulation(seed=42)
+    result = run_simulation(seed=42, params=params)
     event_log = result["event_log"]
     end_time = result["end_time"]
 
@@ -18,7 +21,7 @@ def main():
     clock = pygame.time.Clock()
 
     simulation_time = 0.0
-    simulation_speed = 60.0
+    simulation_speed = 20.0
     running = True
 
     while running:
@@ -36,13 +39,13 @@ def main():
 
         # Gercek olay kayitlarindan restoran durumunu al
         state = state_at(
-            event_log,
-            simulation_time,
-            DEFAULT_PARAMS
-        )
+        event_log,
+        simulation_time,
+        params
+    )
 
         # Restoran ekranini guncelle
-        draw_scene(screen, state)
+        draw_scene(screen, state, params)
         pygame.display.flip()
 
     pygame.quit()

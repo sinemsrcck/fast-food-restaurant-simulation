@@ -21,7 +21,7 @@ def draw_text(screen, text, x, y, size=24, color=DARK):
     screen.blit(image, (x, y))
 
 
-def draw_scene(screen, state=None):
+def draw_scene(screen, state=None, params=None):
     # Arka plan
     screen.fill(BACKGROUND)
 
@@ -39,7 +39,13 @@ def draw_scene(screen, state=None):
         border_radius=15
     )
     draw_text(screen, "SHARED ORDER STATION", 395, 155, 26)
-    draw_text(screen, "Order Takers: 3 Workers", 420, 205, 21)
+    order_count = params["n_order_takers"] if params is not None else 3
+
+    draw_text(
+        screen,
+        f"Order Takers: {order_count} Workers",
+        420, 205, 21
+    )
         # Siparis gorevlilerinin doluluk durumunu goster
     if state is not None:
         order_servers = state["servers"]["order"]
@@ -99,7 +105,13 @@ def draw_scene(screen, state=None):
         border_radius=15
     )
     draw_text(screen, "WALK-IN AREA", 190, 345, 28, WHITE)
-    draw_text(screen, "Fulfillment Workers: 2", 155, 395, 22, WHITE)
+    walkin_count = params["n_walkin_workers"] if params is not None else 2
+
+    draw_text(
+        screen,
+        f"Fulfillment Workers: {walkin_count}",
+        155, 395, 22, WHITE
+    )
         # Walk-in calisanlarinin doluluk durumu
     if state is not None:
         walkin_servers = state["servers"]["walkin_fulfill"]
@@ -136,7 +148,7 @@ def draw_scene(screen, state=None):
 
         for i, customer_id in enumerate(walkin_queue[:8]):
             x = 120 + (i % 4) * 95
-            y = 520 + (i // 4) * 45
+            y = 535 + (i // 4) * 45
 
             pygame.draw.circle(screen, WHITE, (x, y), 15)
 
@@ -148,14 +160,28 @@ def draw_scene(screen, state=None):
                 16,
                 DARK
             )
+    # Ekrana sigmayan musterilerin sayisini goster
+    remaining_walkin = len(walkin_queue) - 8
 
+    if remaining_walkin > 0:
+        draw_text(
+            screen,
+            f"+{remaining_walkin} more",
+            365, 490, 18, WHITE
+        )
     # Drive-through bölümü
     pygame.draw.rect(
         screen, BLUE, (580, 320, 450, 280),
         border_radius=15
     )
     draw_text(screen, "DRIVE-THROUGH AREA", 675, 345, 28, WHITE)
-    draw_text(screen, "Fulfillment Workers: 2", 665, 390, 22, WHITE)     # Drive-through calisanlarinin doluluk durumu
+    drive_count = params["n_drive_workers"] if params is not None else 2
+
+    draw_text(
+        screen,
+        f"Fulfillment Workers: {drive_count}",
+        665, 390, 22, WHITE
+    )     # Drive-through calisanlarinin doluluk durumu
     if state is not None:
         drive_servers = state["servers"]["drive_fulfill"]
 
@@ -233,7 +259,15 @@ def draw_scene(screen, state=None):
                 15,
                 DARK
             )
+        # Ekrana sigmayan araclarin sayisini goster
+        remaining_drive = len(drive_queue) - 8
 
+        if remaining_drive > 0:
+            draw_text(
+                screen,
+                f"+{remaining_drive} more",
+                895, 495, 18, WHITE
+            )
     # Alt bilgi
     draw_text(
         screen,
