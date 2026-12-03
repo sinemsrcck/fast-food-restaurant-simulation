@@ -93,7 +93,7 @@ def test_validation_table_adjusted_rho():
 
 
 def test_run_experiments_small(tmp_path):
-    table = run_experiments(n=2, csv_path=str(tmp_path / "exp.csv"))
+    table = run_experiments(n0=2, sequential=False, csv_path=str(tmp_path / "exp.csv"))
     assert len(table) == 9
     for col in ("scenario", "n_order_takers", "drive_ratio",
                 "avg_delay.order.mean", "avg_delay.order.hw", "avg_delay.order.rel_error",
@@ -103,3 +103,11 @@ def test_run_experiments_small(tmp_path):
     assert sorted(table["drive_ratio"].round(3).unique()) == [0.25, 0.455, 0.5]
     assert table["scenario"].str.contains("(base)", regex=False).sum() == 1
     assert (tmp_path / "exp.csv").exists()
+    assert (table["n"] == 2).all()
+
+
+def test_run_experiments_sequential_bounds():
+    table = run_experiments(n0=3, rel_beta=0.5, max_n=6, csv_path=None, verbose=False)
+    assert len(table) == 9
+    assert table["n"].nunique() == 1                   # common n for all scenarios
+    assert 3 <= table["n"].iloc[0] <= 6

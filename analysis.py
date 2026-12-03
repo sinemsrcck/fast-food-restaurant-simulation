@@ -10,7 +10,7 @@ Public API
     required_replications(x, rel_beta=0.10, conf=0.95) -> int
     replication_study(params, n0=20, rel_beta=0.10, conf=0.95, max_n=1000) -> (table, replications)
     validation_table(df, params) -> pandas.DataFrame
-    run_experiments(n=201, seed_start=0) -> pandas.DataFrame
+    run_experiments(n0=201, rel_beta=0.10, conf=0.95, max_n=1000, sequential=True) -> pandas.DataFrame
     plot_factor_effects(table, outdir="results") -> list of PNG paths
     compact_table(table) -> pandas.DataFrame
 """
@@ -203,33 +203,63 @@ def _scenario_label(c, ratio, is_base):
     return label + " (base)" if is_base and c == DEFAULT_PARAMS["n_order_takers"] else label
 
 
-def run_experiments(n=201, seed_start=0, conf=0.95, csv_path="results/experiments.csv"):
+def run_experiments(n0=201, rel_beta=0.10, conf=0.95, max_n=1000, sequential=True,
+                    seed_start=0, csv_path="results/experiments.csv", verbose=True):
     """Run the 3 x 3 factor grid (order takers x drive-thru share).
 
-    Every scenario uses the same seeds (common random numbers). One row per
-    scenario with mean and CI half width of each metric; delays also get
-    rel_error. Saved to csv_path (skipped if csv_path is None).
+    Every scenario uses the same seeds (common random numbers) and the same n.
+    With sequential=True, n starts at n0 and grows in rounds: each round computes
+    required_n for every scenario x queue average delay, sets the common n to
+    max(current n + 1, largest required_n) (capped at max_n), and adds the missing
+    replications to all scenarios from the next unused seed. It stops once every
+    rel_error <= rel_beta or n reaches max_n. With sequential=False, n = n0.
+
+    One row per scenario with mean and CI half width of each metric; delays also
+    get rel_error. Saved to csv_path (skipped if csv_path is None).
     """
+    scenarios = [(c, ratio) for c in ORDER_TAKERS for ratio in DRIVE_RATIOS]
+    params = {s: make_params(n_order_takers=s[0], drive_ratio=s[1]) for s in scenarios}
+    reps = {s: run_replications(params[s], n0, seed_start=seed_start) for s in scenarios}
+    delay_cols = [f"avg_delay.{q}" for q in QUEUES]
+    n, rounds = n0, 1
+
+    def max_rel_error():
+        worst = 0.0
+        for s in scenarios:
+            for col in delay_cols:
+                m, h = confidence_interval(reps[s][col], conf)
+                worst = max(worst, h / m if m else 0.0)
+        return worst
+
+    while sequential and n < max_n and max_rel_error() > rel_beta:
+        required = max(required_replications(reps[s][col], rel_beta, conf)
+                       for s in scenarios for col in delay_cols)
+        n_next = min(max_n, max(n + 1, required))
+        for s in scenarios:
+            extra = run_replications(params[s], n_next - n, seed_start=seed_start + n)
+            reps[s] = pd.concat([reps[s], extra], ignore_index=True)
+        n, rounds = n_next, rounds + 1
+
     rows = []
-    for c in ORDER_TAKERS:
-        for ratio in DRIVE_RATIOS:
-            params = make_params(n_order_takers=c, drive_ratio=ratio)
-            reps = run_replications(params, n, seed_start=seed_start)
-            actual_ratio = BASE_DRIVE_RATIO if ratio is None else ratio
-            row = {
-                "scenario": _scenario_label(c, actual_ratio, ratio is None),
-                "n_order_takers": c,
-                "drive_ratio": actual_ratio,
-                "n_reps": n,
-            }
-            for col in EXPERIMENT_METRICS:
-                m, h = confidence_interval(reps[col], conf)
-                row[f"{col}.mean"] = m
-                row[f"{col}.hw"] = h
-                if col.startswith("avg_delay."):
-                    row[f"{col}.rel_error"] = h / m if m else math.nan
-            rows.append(row)
+    for c, ratio in scenarios:
+        df = reps[(c, ratio)]
+        actual_ratio = BASE_DRIVE_RATIO if ratio is None else ratio
+        row = {
+            "scenario": _scenario_label(c, actual_ratio, ratio is None),
+            "n_order_takers": c,
+            "drive_ratio": actual_ratio,
+            "n": len(df),
+        }
+        for col in EXPERIMENT_METRICS:
+            m, h = confidence_interval(df[col], conf)
+            row[f"{col}.mean"] = m
+            row[f"{col}.hw"] = h
+            if col.startswith("avg_delay."):
+                row[f"{col}.rel_error"] = h / m if m else math.nan
+        rows.append(row)
     table = pd.DataFrame(rows)
+    if verbose:
+        print(f"run_experiments: rounds={rounds}, final common n={n}")
     if csv_path:
         os.makedirs(os.path.dirname(csv_path) or ".", exist_ok=True)
         table.to_csv(csv_path, index=False)
@@ -317,7 +347,7 @@ def compact_table(table, digits=2):
         out[name] = [f"{m:.{digits}f}±{h:.{digits}f}"
                      for m, h in zip(table[f"{col}.mean"], table[f"{col}.hw"])]
     rel_cols = [f"avg_delay.{q}.rel_error" for q in QUEUES]
-    out["max delay rel_error"] = table[rel_cols].max(axis=1).round(digits)
+    out["max delay rel_error"] = table[rel_cols].max(axis=1).round(3)
     return out
 
 
