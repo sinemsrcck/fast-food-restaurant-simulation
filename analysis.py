@@ -10,10 +10,14 @@ Public API
     required_replications(x, rel_beta=0.10, conf=0.95) -> int
     replication_study(params, n0=20, rel_beta=0.10, conf=0.95, max_n=1000) -> (table, replications)
     validation_table(df, params) -> pandas.DataFrame
+    run_experiments(n=201, seed_start=0) -> pandas.DataFrame
+    plot_factor_effects(table, outdir="results") -> list of PNG paths
+    compact_table(table) -> pandas.DataFrame
 """
 
 import copy
 import math
+import os
 
 import numpy as np
 import pandas as pd
@@ -177,6 +181,146 @@ def validation_table(df, params, conf=0.95):
     return pd.DataFrame(rows)
 
 
+# ---------------------------------------------------------------------------
+# Factor experiments
+# ---------------------------------------------------------------------------
+
+ORDER_TAKERS = (2, 3, 4)
+DRIVE_RATIOS = (0.25, None, 0.50)     # None = base scenario (drive share ~45%)
+BASE_DRIVE_RATIO = (1 / DEFAULT_PARAMS["drive_mean_iat"]) / TOTAL_RATE
+
+EXPERIMENT_METRICS = (
+    [f"avg_delay.{q}" for q in QUEUES]
+    + ["avg_time_in_system.walkin", "avg_time_in_system.drive"]
+    + [f"utilization.{q}" for q in QUEUES]
+    + [f"avg_q.{q}" for q in QUEUES]
+    + ["end_time"]
+)
+
+
+def _scenario_label(c, ratio, is_base):
+    label = f"c={c}, DT={ratio * 100:.0f}%"
+    return label + " (base)" if is_base and c == DEFAULT_PARAMS["n_order_takers"] else label
+
+
+def run_experiments(n=201, seed_start=0, conf=0.95, csv_path="results/experiments.csv"):
+    """Run the 3 x 3 factor grid (order takers x drive-thru share).
+
+    Every scenario uses the same seeds (common random numbers). One row per
+    scenario with mean and CI half width of each metric; delays also get
+    rel_error. Saved to csv_path (skipped if csv_path is None).
+    """
+    rows = []
+    for c in ORDER_TAKERS:
+        for ratio in DRIVE_RATIOS:
+            params = make_params(n_order_takers=c, drive_ratio=ratio)
+            reps = run_replications(params, n, seed_start=seed_start)
+            actual_ratio = BASE_DRIVE_RATIO if ratio is None else ratio
+            row = {
+                "scenario": _scenario_label(c, actual_ratio, ratio is None),
+                "n_order_takers": c,
+                "drive_ratio": actual_ratio,
+                "n_reps": n,
+            }
+            for col in EXPERIMENT_METRICS:
+                m, h = confidence_interval(reps[col], conf)
+                row[f"{col}.mean"] = m
+                row[f"{col}.hw"] = h
+                if col.startswith("avg_delay."):
+                    row[f"{col}.rel_error"] = h / m if m else math.nan
+            rows.append(row)
+    table = pd.DataFrame(rows)
+    if csv_path:
+        os.makedirs(os.path.dirname(csv_path) or ".", exist_ok=True)
+        table.to_csv(csv_path, index=False)
+    return table
+
+
+def plot_factor_effects(table, outdir="results"):
+    """Save three error-bar plots (error bar = CI half width); return their paths."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    os.makedirs(outdir, exist_ok=True)
+    t = table.sort_values(["n_order_takers", "drive_ratio"])
+    paths = []
+
+    def errplot(ax, sub, x, metric, label):
+        ax.errorbar(sub[x], sub[f"{metric}.mean"], yerr=sub[f"{metric}.hw"],
+                    marker="o", capsize=4, label=label)
+
+    # a) fulfillment delays vs. drive-thru share, one line per order-taker count
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.5))
+    for ax, q, title in zip(axes, ("walkin_fulfill", "drive_fulfill"),
+                            ("Walk-in fulfillment", "Drive-thru fulfillment")):
+        for c, sub in t.groupby("n_order_takers"):
+            errplot(ax, sub, "drive_ratio", f"avg_delay.{q}", f"{c} order takers")
+        ax.set_title(f"{title}: average delay")
+        ax.set_xlabel("Drive-thru share of arrivals")
+        ax.set_ylabel("Average delay (min)")
+        ax.grid(alpha=0.3)
+        ax.legend()
+    fig.suptitle("Effect of drive-thru share on fulfillment delays (95% CI)")
+    fig.tight_layout()
+    paths.append(os.path.join(outdir, "factor_fulfill_delay.png"))
+    fig.savefig(paths[-1], dpi=120)
+    plt.close(fig)
+
+    # b) order delay vs. order takers, one line per drive-thru share
+    fig, ax = plt.subplots(figsize=(6.5, 4.5))
+    for ratio, sub in t.groupby("drive_ratio"):
+        errplot(ax, sub, "n_order_takers", "avg_delay.order", f"DT share {ratio:.0%}")
+    ax.set_xticks(ORDER_TAKERS)
+    ax.set_title("Effect of order takers on average order delay (95% CI)")
+    ax.set_xlabel("Number of order takers")
+    ax.set_ylabel("Average order delay (min)")
+    ax.grid(alpha=0.3)
+    ax.legend()
+    fig.tight_layout()
+    paths.append(os.path.join(outdir, "factor_order_delay.png"))
+    fig.savefig(paths[-1], dpi=120)
+    plt.close(fig)
+
+    # c) time in system vs. drive-thru share, base order-taker count
+    c0 = DEFAULT_PARAMS["n_order_takers"]
+    sub = t[t["n_order_takers"] == c0]
+    fig, ax = plt.subplots(figsize=(6.5, 4.5))
+    errplot(ax, sub, "drive_ratio", "avg_time_in_system.walkin", "Walk-in")
+    errplot(ax, sub, "drive_ratio", "avg_time_in_system.drive", "Drive-thru")
+    ax.set_title(f"Average time in system vs. drive-thru share ({c0} order takers, 95% CI)")
+    ax.set_xlabel("Drive-thru share of arrivals")
+    ax.set_ylabel("Average time in system (min)")
+    ax.grid(alpha=0.3)
+    ax.legend()
+    fig.tight_layout()
+    paths.append(os.path.join(outdir, "factor_time_in_system.png"))
+    fig.savefig(paths[-1], dpi=120)
+    plt.close(fig)
+    return paths
+
+
+def compact_table(table, digits=2):
+    """Short summary: 'mean ± hw' strings for the key metrics of each scenario."""
+    cols = {
+        "order delay": "avg_delay.order",
+        "walkin delay": "avg_delay.walkin_fulfill",
+        "drive delay": "avg_delay.drive_fulfill",
+        "TIS walkin": "avg_time_in_system.walkin",
+        "TIS drive": "avg_time_in_system.drive",
+        "util order": "utilization.order",
+        "util walkin": "utilization.walkin_fulfill",
+        "util drive": "utilization.drive_fulfill",
+    }
+    out = pd.DataFrame({"scenario": table["scenario"]})
+    for name, col in cols.items():
+        out[name] = [f"{m:.{digits}f}±{h:.{digits}f}"
+                     for m, h in zip(table[f"{col}.mean"], table[f"{col}.hw"])]
+    rel_cols = [f"avg_delay.{q}.rel_error" for q in QUEUES]
+    out["max delay rel_error"] = table[rel_cols].max(axis=1).round(digits)
+    return out
+
+
 if __name__ == "__main__":
     pd.set_option("display.width", 200)
     base = make_params()
@@ -184,3 +328,7 @@ if __name__ == "__main__":
     print(table.round(3).to_string(index=False))
     print()
     print(validation_table(reps, base).round(3).to_string(index=False))
+    print()
+    exp = run_experiments()
+    plot_factor_effects(exp)
+    print(compact_table(exp).to_string(index=False))

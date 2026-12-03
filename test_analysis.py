@@ -8,6 +8,7 @@ from analysis import (
     confidence_interval,
     make_params,
     replication_study,
+    run_experiments,
     run_replications,
     theoretical_utilization,
     validation_table,
@@ -89,3 +90,16 @@ def test_validation_table_adjusted_rho():
     for s in rho:
         assert vt.loc[s, "adjusted_rho"] == pytest.approx(rho[s] * 0.5)
         assert vt.loc[s, "adj_abs_diff"] == pytest.approx(vt.loc[s, "sim_mean"] - rho[s] * 0.5)
+
+
+def test_run_experiments_small(tmp_path):
+    table = run_experiments(n=2, csv_path=str(tmp_path / "exp.csv"))
+    assert len(table) == 9
+    for col in ("scenario", "n_order_takers", "drive_ratio",
+                "avg_delay.order.mean", "avg_delay.order.hw", "avg_delay.order.rel_error",
+                "avg_time_in_system.drive.mean", "utilization.walkin_fulfill.hw",
+                "avg_q.drive_fulfill.mean", "end_time.mean"):
+        assert col in table.columns
+    assert sorted(table["drive_ratio"].round(3).unique()) == [0.25, 0.455, 0.5]
+    assert table["scenario"].str.contains("(base)", regex=False).sum() == 1
+    assert (tmp_path / "exp.csv").exists()
