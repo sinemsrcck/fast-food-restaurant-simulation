@@ -58,7 +58,13 @@ So the system performs best when the workload is balanced between the two fulfil
 
 The number of order takers has a strong effect on the order queue and a small effect on the rest of the system. With a drive-thru share of 45%, order delay falls from 1.19 min (2 takers) to 0.16 min (3 takers) and 0.03 min (4 takers). The order stage is not the bottleneck (utilization 0.46 with 3 takers), so the gain in total time is small: walk-in time in system goes from 25.26 to 24.85 and 24.81 min, and drive-thru time in system from 13.22 to 12.61 and 12.54 min (about 0.4–0.7 min).
 
-Part of the time saved at the order stage is lost at fulfillment, where delays rise slightly as order takers are added (walk-in: 17.08 → 17.69 → 17.78 min; drive-thru: 5.01 → 5.44 → 5.50 min). With fewer order takers, the order stage acts like a filter that spaces out customers before fulfillment. With more takers, customers reach the fulfillment counters sooner and closer together. These fulfillment differences are small compared with their confidence intervals.
+Part of the time saved at the order stage is lost at fulfillment, where delays rise slightly as order takers are added (walk-in: 17.08 → 17.69 → 17.78 min; drive-thru: 5.01 → 5.44 → 5.50 min). With fewer order takers, the order stage acts like a filter that spaces out customers before fulfillment. With more takers, customers reach the fulfillment counters sooner and closer together. These differences are small in size but statistically significant. Because the scenarios with the same drive-thru share use identical customers (CRN), we compared them with a paired comparison: for each replication we took the difference between two scenarios and built a 95% confidence interval for the mean difference. None of the intervals contains 0 (DT = 45%, n = 226):
+
+| Comparison | Walk-in fulfillment delay | Drive-thru fulfillment delay |
+|---|---|---|
+| c=3 − c=2 | +0.610 ± 0.076 min | +0.423 ± 0.050 min |
+| c=4 − c=3 | +0.092 ± 0.014 min | +0.065 ± 0.010 min |
+| c=4 − c=2 | +0.702 ± 0.081 min | +0.488 ± 0.054 min |
 
 ### Conclusion
 
